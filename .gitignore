@@ -1,5 +1,7 @@
 node_modules/
 .env
+.env.*
+!.env.example
 .dev.vars
 dist/
 public/shoplazza-docs/

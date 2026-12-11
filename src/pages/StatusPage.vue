@@ -12,7 +12,6 @@
       <el-descriptions-item label="handle">{{ cfg.handle || '—' }}</el-descriptions-item>
       <el-descriptions-item label="rate">{{ cfg.rate ?? '—' }}</el-descriptions-item>
       <el-descriptions-item label="maxCovered">{{ cfg.maxCovered ?? '—' }}</el-descriptions-item>
-      <el-descriptions-item label="feeCap">{{ cfg.feeCap ?? '—' }}</el-descriptions-item>
       <el-descriptions-item label="variants">
         {{ (cfg.variants || []).length || error || '—' }}
       </el-descriptions-item>

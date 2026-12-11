@@ -39,8 +39,13 @@ test('exact tier price does not round up', () => {
   assert.equal(r.variant.price, 2.05);
 });
 
-test('cap uses S0065 not S0066', () => {
-  const r = pickVariant({ subtotal: 9999, ...opts });
+test('subtotal over maxCovered does not match protection', () => {
+  assert.equal(pickVariant({ subtotal: 9999, ...opts }), null);
+  assert.equal(pickVariant({ subtotal: 2505.01, ...opts }), null);
+});
+
+test('subtotal at maxCovered still picks tier under fee cap', () => {
+  const r = pickVariant({ subtotal: 2505, ...opts });
   assert.equal(r.covered, 2505);
   assert.equal(r.cap, 50.1);
   assert.equal(r.variant.price, 49.48);

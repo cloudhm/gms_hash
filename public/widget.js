@@ -19,7 +19,8 @@
 
   function pickVariant({ subtotal, rate, maxCovered, variants }) {
     if (!(subtotal > 0) || !variants?.length) return null;
-    const covered = Math.min(subtotal, maxCovered);
+    if (!(maxCovered > 0) || subtotal > maxCovered) return null;
+    const covered = subtotal;
     const raw = Math.round(covered * rate * 100) / 100;
     const cap = Math.round(maxCovered * rate * 100) / 100;
     const eligible = variants

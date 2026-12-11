@@ -148,7 +148,7 @@ Functions：仓库根目录 `functions/`（不要删）。
 1. Functions 用 `TOKEN` 按 `PROTECTION_HANDLE` 查商品，拉 variants。
 2. `GET /widget/config` 下发 `productId`、费率、价档（无密钥）。
 3. `widget.js` 等购物车行渲染后插入区块；结账时加一档保障变体再跳转。
-4. 保障费 = 非保障小计 × `rate`（来自 GOOVAL `calcRate` 或 `PROTECTION_RATE`），向上取最近变体价，且不超过 `maxCovered × rate`。
+4. 非保障小计 **超过 `maxCovered`（元）** 时不提供保障（不展示、不加车）；否则保障费 = 小计 × `rate`，向上取最近变体价，且不超过 `maxCovered × rate`。
 
 ---
 

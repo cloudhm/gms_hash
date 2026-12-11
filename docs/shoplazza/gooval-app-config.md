@@ -22,7 +22,7 @@ GET {API_DOMAIN}/static/app-config.js?shop={SHOP_DOMAIN}
 | 路径 | 用途 | 映射到 `/widget/config` |
 |------|------|-------------------------|
 | `pricing.calcRate` | 保障费率（小数或数字字符串） | `rate` |
-| `pricing.spMaxCoverage` | 可保金额上限（**分**，如 `250500`） | `maxCovered`（**元**，÷100，如 `2505`） |
+| `pricing.spMaxCoverage` | 可保购物车小计上限（**分**，如 `250500`）；**超过则店面不提供保障** | `maxCovered`（**元**，÷100，如 `2505`） |
 
 除上述两项外，**本店匠私有 App 不消费** `GWOFY_CONFIG` 其它键。
 

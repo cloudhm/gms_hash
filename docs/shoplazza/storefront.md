@@ -9,7 +9,7 @@
 1. 店匠按 Script Tag 加载 `{PUBLIC_BASE_URL}/widget.js`。
 2. 脚本启动时 **请求一次** `GET {PUBLIC_BASE_URL}/widget/config`（跨域，CORS 开放）。
 3. 返回 `productId`、`handle`、`rate`、`maxCovered`、`feeCap`、`variants`（价档列表）。
-4. Widget 根据当前购物车 **非保障商品小计** 计算应收保障费，向上匹配最近变体价，且不超过 `feeCap`。
+4. Widget 根据当前购物车 **非保障商品小计** 判断：超过 `maxCovered` 则不展示保障、不加车；否则按小计 × `rate` 向上匹配最近变体价，且不超过 `feeCap`。
 
 费率与封顶 **不** 写在店面脚本里，由服务端在 `/widget/config` 中下发（见 [定价来源](#定价来源)）。
 

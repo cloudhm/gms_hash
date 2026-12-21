@@ -1,7 +1,7 @@
 # Shipping Secure Service 本项目说明
 
-本仓库是店匠侧的 **Shipping Secure Service 私有 App 前端 + 轻量运维面**：在 **商家自有的 Cloudflare Pages** 上托管购物车 Widget，并提供 **Script Tag 管理**（通过店匠 OpenAPI）。  
-**商品创建、Webhook、GOOVAL 商家账户** 由 [GOOVAL 接入流程](./gooval-onboarding.md) 完成；**本仓库不负责** GOOVAL 平台业务与 Webhook 接收。
+本仓库是店匠侧的 **Shipping Secure Service 私有 App 前端 + 轻量运维面**：在 **商家自有的 Cloudflare Pages** 上托管购物车 Widget，并提供 **Script Tag / Webhook 订阅管理**（通过店匠 OpenAPI）。  
+**商品创建、Webhook 接收、GOOVAL 商家账户** 由 [GOOVAL 接入流程](./gooval-onboarding.md) 完成；**本仓库不负责** GOOVAL 平台业务与回调处理。
 
 ---
 
@@ -11,8 +11,8 @@
 |------------|--------------|
 | 托管 `widget.js`、`wf-modal.css`、弹窗资源 | 在店匠创建 Private App（见 [private-app.md](./private-app.md)） |
 | `GET /widget/config` 公开价档与费率（无 Token；费率优先来自 GOOVAL `app-config.js`） | GOOVAL 读店、建保障商品、注册 `orders/paid` 等 Webhook |
-| **`/admin`：注册 / 更新 / 删除 Script Tag** | 店匠商家后台商品编辑 UI |
-| Cloudflare **Functions** 用 `TOKEN` 调 OpenAPI（读商品、写 Script Tag） | 订单理赔、GOOVAL 商家端账号 |
+| **`/admin`：注册 / 更新 / 删除 Script Tag 与 Webhook 订阅** | 店匠商家后台商品编辑 UI |
+| Cloudflare **Functions** 用 `TOKEN` 调 OpenAPI（读商品、写 Script Tag / Webhook） | 订单理赔、GOOVAL 商家端账号、Webhook 接收 |
 
 **核心价值（对商家 / 运维）：** 克隆本仓库 → 配置环境变量 → **发布到商家自己的 Cloudflare** → 在受保护的 `/admin` 里把 `widget.js` 登记到店匠 Script Tag，买家购物车即可加载保障 Widget。
 
@@ -47,7 +47,7 @@
 
 | 方式 | 说明 |
 |------|------|
-| **`/admin`（Vue）** | 经 Access 的管理员：刷新列表、**注册** / **更新** / **注销（删除）** Script Tag |
+| **`/admin`（Vue）** | 经 Access 的管理员：刷新列表、**注册** / **更新** / **注销（删除）** Script Tag 与 Webhook |
 | **`npm run register-script`** | 本地用 `.env` 一次性注册（`src` 须为公网 HTTPS，非 localhost） |
 
 店面加载链：

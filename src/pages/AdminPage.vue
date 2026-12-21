@@ -2,12 +2,12 @@
   <el-space direction="vertical" fill style="width: 100%" :size="16">
     <el-page-header @back="$router.push('/')">
       <template #content>
-        <span>Script Tag 管理</span>
+        <span>店铺接入管理</span>
       </template>
     </el-page-header>
 
     <el-alert
-      title="访问限制由 Cloudflare 控制。TOKEN 只在 Functions 里使用。保障商品与 Webhook 由对接方在店铺侧处理。"
+      title="访问限制由 Cloudflare 控制。TOKEN 只在 Functions 里使用。测转产时请核对 Webhook 回调域名是否仍指向旧环境。"
       type="info"
       :closable="false"
     />
@@ -56,12 +56,78 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <el-card>
+      <template #header>
+        <div class="hdr">
+          <span>Webhook 订阅</span>
+          <el-tag v-if="staleHooks.length" type="warning" size="small">
+            {{ staleHooks.length }} 条非当前环境
+          </el-tag>
+        </div>
+      </template>
+      <p class="hint">
+        当前 <code>API_DOMAIN</code>：{{ currentApiDomain || '（未配置）' }}。
+        回调 host 与该域名不一致的行会标为「旧环境」，常见于先接测试再切生产。
+      </p>
+      <el-form label-position="top">
+        <el-form-item label="topic">
+          <el-select v-model="hookTopic" filterable allow-create default-first-option style="width: 100%">
+            <el-option v-for="t in topicOptions" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="address">
+          <el-input v-model="hookAddress" placeholder="https://…/webhooks/shoplazza" />
+        </el-form-item>
+        <el-button type="primary" @click="createHook">注册 Webhook</el-button>
+        <el-button
+          type="warning"
+          :disabled="!staleHooks.length"
+          @click="purgeStale"
+        >
+          注销旧环境订阅
+        </el-button>
+      </el-form>
+    </el-card>
+
+    <el-table :data="hooks" border empty-text="暂无 Webhook">
+      <el-table-column prop="id" label="id" min-width="200">
+        <template #default="{ row }">
+          <code>{{ row.id }}</code>
+        </template>
+      </el-table-column>
+      <el-table-column label="topic" min-width="140">
+        <template #default="{ row }">
+          <el-input v-model="row.topic" />
+        </template>
+      </el-table-column>
+      <el-table-column label="address" min-width="280">
+        <template #default="{ row }">
+          <el-input v-model="row.address" />
+          <el-tag v-if="row.stale" type="warning" size="small" class="gap">旧环境</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="180">
+        <template #default="{ row }">
+          <el-button type="primary" size="small" @click="saveHook(row)">更新</el-button>
+          <el-button type="danger" size="small" @click="delHook(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
   </el-space>
 </template>
 
 <script setup>
 import { ElMessageBox } from 'element-plus';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+
+const topicOptions = [
+  'orders/paid',
+  'orders/fulfilled',
+  'orders/create',
+  'orders/cancelled',
+  'orders/updated',
+];
 
 const loading = ref(false);
 const msg = ref('');
@@ -69,6 +135,12 @@ const ok = ref(true);
 const src = ref('');
 const scope = ref('index,collection,product,search,cart');
 const tags = ref([]);
+const hooks = ref([]);
+const hookTopic = ref('orders/paid');
+const hookAddress = ref('');
+const currentApiDomain = ref('');
+
+const staleHooks = computed(() => hooks.value.filter((h) => h.stale));
 
 function setMsg(text, isOk) {
   msg.value = text || '';
@@ -95,11 +167,25 @@ async function refreshTags() {
   return tags.value.length;
 }
 
+async function refreshHooks() {
+  const data = await api('/admin/api/webhooks');
+  currentApiDomain.value = data.currentApiDomain || '';
+  if (!hookAddress.value) hookAddress.value = data.defaultAddress || '';
+  hooks.value = (data.webhooks || []).map((h) => ({ ...h }));
+  return hooks.value.length;
+}
+
 async function refresh() {
   loading.value = true;
   try {
     const nTags = await refreshTags();
-    setMsg('已加载 Script Tag ' + nTags + ' 条', true);
+    const nHooks = await refreshHooks();
+    const stale = staleHooks.value.length;
+    setMsg(
+      '已加载 Script Tag ' + nTags + ' 条，Webhook ' + nHooks + ' 条' +
+        (stale ? '（其中 ' + stale + ' 条非当前环境）' : ''),
+      true,
+    );
   } catch (e) {
     setMsg(e.message, false);
   } finally {
@@ -150,6 +236,78 @@ async function delTag(t) {
   }
 }
 
+async function createHook() {
+  try {
+    await api('/admin/api/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({ topic: hookTopic.value, address: hookAddress.value }),
+    });
+    setMsg('Webhook 已注册', true);
+    await refreshHooks();
+  } catch (e) {
+    setMsg(e.message, false);
+  }
+}
+
+async function saveHook(h) {
+  try {
+    await api('/admin/api/webhooks/' + encodeURIComponent(h.id), {
+      method: 'PUT',
+      body: JSON.stringify({ topic: h.topic, address: h.address }),
+    });
+    setMsg('Webhook 已更新', true);
+    await refreshHooks();
+  } catch (e) {
+    setMsg(e.message, false);
+  }
+}
+
+async function delHook(h) {
+  try {
+    await ElMessageBox.confirm(
+      '删除这条 Webhook？\n' + (h.topic || '') + '\n' + (h.address || ''),
+      '确认删除',
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await api('/admin/api/webhooks/' + encodeURIComponent(h.id), { method: 'DELETE' });
+    setMsg('Webhook 已删除', true);
+    await refreshHooks();
+  } catch (e) {
+    setMsg(e.message, false);
+  }
+}
+
+async function purgeStale() {
+  const list = staleHooks.value;
+  try {
+    await ElMessageBox.confirm(
+      '将注销 ' + list.length + ' 条回调 host 与当前 API_DOMAIN 不一致的订阅。事件将不再推送到旧环境。',
+      '注销旧环境 Webhook',
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  const errors = [];
+  for (const h of list) {
+    try {
+      await api('/admin/api/webhooks/' + encodeURIComponent(h.id), { method: 'DELETE' });
+    } catch (e) {
+      errors.push((h.topic || h.id) + ': ' + e.message);
+    }
+  }
+  await refreshHooks();
+  if (errors.length) {
+    setMsg('部分注销失败：' + errors.join('；'), false);
+  } else {
+    setMsg('已注销 ' + list.length + ' 条旧环境 Webhook', true);
+  }
+}
+
 onMounted(() => {
   refresh();
 });
@@ -161,5 +319,16 @@ onMounted(() => {
 }
 .mb {
   margin-bottom: 8px;
+}
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hint {
+  color: #606266;
+  font-size: 13px;
+  margin: 0 0 12px;
 }
 </style>

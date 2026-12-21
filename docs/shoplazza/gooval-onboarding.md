@@ -119,6 +119,7 @@ GOOVAL 在 **注册店铺 / 开通接入账号** 时，用同一 Private App **T
 - **App Secret** 用于校验回调签名（若店匠按 Secret 签名）；Secret 仅存 GOOVAL 侧，与本 Shipping Secure App 无关。
 - 同一店铺 **重复开号** 时应先 `list` 已有 Webhook，避免重复订阅；换回调域名时 `update` / 删旧建新。
 - **本仓库不提供** Webhook 接收路由；所有事件由 **GOOVAL 后端** 处理。
+- **订阅本身**可在本 App **`/admin` → Webhook** 查看 / 注册 / 删除。店铺先接测试再切生产时，应用 **注销旧环境订阅**，避免 `sp-test` 回调残留。
 
 示例（仅说明 body 结构，路径与字段名以官方 schema 为准）：
 

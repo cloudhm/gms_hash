@@ -28,7 +28,7 @@ API 版本用 **2026-07**（环境变量 `WEBHOOK_API_VERSION`）。
 
 项目按 handle 解析商品 UUID，**不必**再配 `PROTECTION_PRODUCT_ID`。商品需可售（库存/可购买），否则加车会 406。
 
-**对接方负责：** 按店铺注入/更新该 handle 的保障商品（图、variants），以及在店匠侧注册 Webhook。本仓库不提供商品写入接口，也没有 Webhook 接收或管理页。
+**对接方负责：** 按店铺注入/更新该 handle 的保障商品（图、variants）。Webhook **接收**仍在 GOOVAL；本仓库 `/admin` 可列出、注册、更新、删除店匠侧订阅（测转产时清理旧回调）。本仓库不提供商品写入接口，也不接收 Webhook 回调。
 
 ### Scopes（权限）
 
@@ -46,7 +46,7 @@ API 版本用 **2026-07**（环境变量 `WEBHOOK_API_VERSION`）。
 
 **不要勾（本期未用）**
 
-`write_order`、客户、主题、财务、专辑等未在上述表中的权限。Widget 加车走店面 `/api/cart`。Webhook 由对接方在店匠侧自行注册。
+`write_order`、客户、主题、财务、专辑等未在上述表中的权限。Widget 加车走店面 `/api/cart`。Webhook 订阅可在 `/admin` 管理。
 
 最小集合（复制）：
 
@@ -103,6 +103,7 @@ npm run dev
 2. **注册 Script Tag**：`src` 填 `{PUBLIC_BASE_URL}/widget.js`，`display_scope` 建议  
    `index,collection,product,search,cart`（购物车页 + 抽屉都能挂上）。
 3. 换域名或从 ngrok 切到 Pages 后，在表格里 **更新 src**，不要重复堆多条。
+4. **Webhook**：列表会对比当前 `API_DOMAIN`。测转产后若仍指向 `sp-test`，行上会出现「旧环境」，可用 **注销旧环境订阅** 一次性删掉，再按生产回调地址重新注册。
 
 店铺要先关掉密码墙才能用买家身份测加车。
 

@@ -8,6 +8,14 @@ import {
   onRequestPut as tagsPut,
   onRequestDelete as tagsDelete,
 } from '../functions/admin/api/script-tags/[id].js';
+import {
+  onRequestGet as hooksGet,
+  onRequestPost as hooksPost,
+} from '../functions/admin/api/webhooks.js';
+import {
+  onRequestPut as hooksPut,
+  onRequestDelete as hooksDelete,
+} from '../functions/admin/api/webhooks/[id].js';
 
 function readRaw(req) {
   if (req.body != null && typeof req.body !== 'string' && !Buffer.isBuffer(req.body)) {
@@ -33,6 +41,15 @@ function matchHandler(method, pathname) {
   if (tagsId && method === 'PUT') return { fn: tagsPut, params: { id: decodeURIComponent(tagsId[1]) } };
   if (tagsId && method === 'DELETE') {
     return { fn: tagsDelete, params: { id: decodeURIComponent(tagsId[1]) } };
+  }
+  if (pathname === '/admin/api/webhooks' && method === 'GET') return { fn: hooksGet };
+  if (pathname === '/admin/api/webhooks' && method === 'POST') return { fn: hooksPost };
+  const hooksId = pathname.match(/^\/admin\/api\/webhooks\/([^/]+)$/);
+  if (hooksId && method === 'PUT') {
+    return { fn: hooksPut, params: { id: decodeURIComponent(hooksId[1]) } };
+  }
+  if (hooksId && method === 'DELETE') {
+    return { fn: hooksDelete, params: { id: decodeURIComponent(hooksId[1]) } };
   }
   return null;
 }

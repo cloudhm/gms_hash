@@ -1109,6 +1109,9 @@
       if (!res.ok) throw new Error('config');
       cfg = await res.json();
       market = marketFromCSettings(window.C_SETTINGS || window.SHOPLAZZA);
+    } catch {
+      return;
+    }
 
     const start = async () => {
       document.addEventListener('dj.cartChange', onCartEvent);

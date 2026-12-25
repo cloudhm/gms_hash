@@ -9,7 +9,7 @@
 1. 店匠按 Script Tag 加载 `{PUBLIC_BASE_URL}/widget.js`。
 2. 脚本启动时 **请求一次** `GET {PUBLIC_BASE_URL}/widget/config`（跨域，CORS 开放）。
 3. 返回 `productId`、`handle`、`rate`、`maxCovered`、`feeCap`、`variants`（价档列表）。
-4. Widget 根据当前购物车 **非保障商品小计** 判断：超过 `maxCovered` 则不展示保障、不加车；否则按小计 × `rate` 向上匹配最近变体价，且不超过 `feeCap`。
+4. Widget 根据当前购物车 **非保障商品小计** 判断：小计先按 `C_SETTINGS.market` 折回 **主市场币种**（`primary_market_currency`，保障商品建档币种）再与 `maxCovered` 比较；超过则不展示、不加车。选档在主市场币种上进行，展示金额再按 `market_base_currency` 换算。
 
 费率与封顶 **不** 写在店面脚本里，由服务端在 `/widget/config` 中下发（见 [定价来源](#定价来源)）。
 
@@ -79,7 +79,8 @@
 
 ## 与购物车的数据关系
 
-- 计费用 **排除保障商品行** 后的小计。
+- 计费用 **排除保障商品行** 后的小计（店面当前市场币种）。
+- 保障 SKU 价格来自 OpenAPI（**主市场** `primary_market_currency`）。当前市场与主市场不同时，用 `market_price_setting.actual_rate` / `back_rate` 换算后再选档；UI 按 `market_base_currency` 展示。
 - 多商品时按 eligible 小计选 **一档** 保障变体，`quantity: 1`。
 - 勾选结账与弹窗 CTA 走同一套 `startCheckoutSession` 逻辑（与「仅 checkout body 带保障」约定一致）。
 

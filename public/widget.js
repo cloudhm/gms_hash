@@ -6,6 +6,49 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  function currencyCode(v) {
+    return String(v || '')
+      .trim()
+      .toUpperCase();
+  }
+
+  function marketFromCSettings(settings) {
+    const m = settings?.market;
+    if (!m || typeof m !== 'object') return null;
+    const primary = currencyCode(m.primary_market_currency);
+    const display = currencyCode(m.market_base_currency || m.market_currency);
+    const setting = m.market_price_setting || {};
+    const rate = money(setting.actual_rate ?? setting.rate);
+    const backRate = money(setting.back_rate);
+    const symbol = m.market_base_currency_symbol || m.market_currency_symbol || {};
+    return {
+      primaryCurrency: primary,
+      displayCurrency: display,
+      displaySymbol: String(symbol.left || symbol.val || ''),
+      displaySymbolRight: String(symbol.right || ''),
+      primaryToDisplay: rate > 0 ? rate : 0,
+      displayToPrimary: backRate > 0 ? backRate : rate > 0 ? 1 / rate : 0,
+    };
+  }
+
+  function convertPrimaryToDisplay(amount, market) {
+    const n = money(amount);
+    if (!market?.primaryCurrency || !market.displayCurrency) return n;
+    if (market.primaryCurrency === market.displayCurrency) return n;
+    const r = money(market.primaryToDisplay);
+    if (!(r > 0)) return n;
+    return Math.round(n * r * 100) / 100;
+  }
+
+  function convertDisplayToPrimary(amount, market) {
+    const n = money(amount);
+    if (!market?.primaryCurrency || !market.displayCurrency) return n;
+    if (market.primaryCurrency === market.displayCurrency) return n;
+    const r = money(market.displayToPrimary);
+    if (!(r > 0)) return n;
+    return Math.round(n * r * 100) / 100;
+  }
+
   function eligibleSubtotal(lineItems, productId) {
     let sum = 0;
     for (const line of lineItems || []) {
@@ -17,19 +60,32 @@
     return Math.round(sum * 100) / 100;
   }
 
-  function pickVariant({ subtotal, rate, maxCovered, variants }) {
+  function pickVariant({ subtotal, rate, maxCovered, variants, market }) {
     if (!(subtotal > 0) || !variants?.length) return null;
-    if (!(maxCovered > 0) || subtotal > maxCovered) return null;
-    const covered = subtotal;
-    const raw = Math.round(covered * rate * 100) / 100;
-    const cap = Math.round(maxCovered * rate * 100) / 100;
+    const subtotalPrimary = convertDisplayToPrimary(subtotal, market);
+    if (!(maxCovered > 0) || subtotalPrimary > maxCovered) return null;
+    const rawPrimary = Math.round(subtotalPrimary * rate * 100) / 100;
+    const capPrimary = Math.round(maxCovered * rate * 100) / 100;
     const eligible = variants
-      .map((v) => ({ ...v, price: money(v.price) }))
-      .filter((v) => v.price <= cap)
+      .map((v) => ({ ...v, price: money(v.pricePrimary ?? v.price) }))
+      .filter((v) => v.price <= capPrimary)
       .sort((a, b) => a.price - b.price);
     if (!eligible.length) return null;
-    const variant = eligible.find((v) => v.price >= raw) || eligible[eligible.length - 1];
-    return { variant, raw, cap, covered };
+    const chosen = eligible.find((v) => v.price >= rawPrimary) || eligible[eligible.length - 1];
+    const variant = {
+      ...chosen,
+      pricePrimary: chosen.price,
+      price: convertPrimaryToDisplay(chosen.price, market),
+    };
+    return {
+      variant,
+      raw: convertPrimaryToDisplay(rawPrimary, market),
+      cap: convertPrimaryToDisplay(capPrimary, market),
+      covered: subtotal,
+      rawPrimary,
+      capPrimary,
+      coveredPrimary: subtotalPrimary,
+    };
   }
 
   function normalizeCart(json) {
@@ -40,7 +96,15 @@
   }
 
   function formatPrice(amount) {
-    return '$' + money(amount).toFixed(2) + ' USD';
+    const n = money(amount).toFixed(2);
+    const m = market;
+    if (m?.displaySymbol || m?.displayCurrency) {
+      const left = m.displaySymbol || '';
+      const right = m.displaySymbolRight || '';
+      const code = m.displayCurrency || '';
+      return (left + n + right + (code ? ' ' + code : '')).trim();
+    }
+    return '$' + n + ' USD';
   }
 
   function parseMoney(text) {
@@ -243,6 +307,7 @@
   }
 
   let cfg = null;
+  let market = null;
   let checkoutEl = null;
   let widgetEl = null;
   let withoutLink = null;
@@ -416,6 +481,7 @@
       rate: cfg.rate,
       maxCovered: cfg.maxCovered,
       variants: cfg.variants,
+      market,
     });
     const protectLines = items.filter((i) => isProtectionLine(i));
 
@@ -642,7 +708,10 @@
   }
 
   function formatFeeShort(amount) {
-    return '$' + money(amount).toFixed(2);
+    const n = money(amount).toFixed(2);
+    const m = market;
+    if (m?.displaySymbol) return m.displaySymbol + n + (m.displaySymbolRight || '');
+    return '$' + n;
   }
 
   function ensureInfoModal() {
@@ -829,6 +898,7 @@
       rate: cfg.rate,
       maxCovered: cfg.maxCovered,
       variants: cfg.variants,
+      market,
     });
     lastSubtotal = sub;
     lastPicked = picked;
@@ -903,6 +973,7 @@
         rate: cfg.rate,
         maxCovered: cfg.maxCovered,
         variants: cfg.variants,
+        market,
       });
       if (picked) {
         line_items.push({
@@ -1037,9 +1108,7 @@
       const res = await fetch(base + '/widget/config');
       if (!res.ok) throw new Error('config');
       cfg = await res.json();
-    } catch {
-      return;
-    }
+      market = marketFromCSettings(window.C_SETTINGS || window.SHOPLAZZA);
 
     const start = async () => {
       document.addEventListener('dj.cartChange', onCartEvent);

@@ -15,8 +15,27 @@ export function eligibleSubtotal(lineItems, productId) {
   return Math.round(sum * 100) / 100;
 }
 
-export function pickVariant({ subtotal, rate, maxCovered, variants, market }) {
+function usesStorefrontPrices(variants, storefrontPriced) {
+  if (storefrontPriced) return true;
+  return (variants || []).some(
+    (v) => v.pricePrimary != null && Number(v.price) !== Number(v.pricePrimary),
+  );
+}
+
+export function pickVariant({ subtotal, rate, maxCovered, variants, market, storefrontPriced }) {
   if (!(subtotal > 0) || !variants?.length) return null;
+  if (usesStorefrontPrices(variants, storefrontPriced)) {
+    if (!(maxCovered > 0) || subtotal > maxCovered) return null;
+    const raw = Math.round(subtotal * rate * 100) / 100;
+    const cap = Math.round(maxCovered * rate * 100) / 100;
+    const eligible = variants
+      .map((v) => ({ ...v, price: money(v.price) }))
+      .filter((v) => v.price <= cap)
+      .sort((a, b) => a.price - b.price);
+    if (!eligible.length) return null;
+    const variant = eligible.find((v) => v.price >= raw) || eligible[eligible.length - 1];
+    return { variant, raw, cap, covered: subtotal };
+  }
   const subtotalPrimary = convertDisplayToPrimary(subtotal, market);
   if (!(maxCovered > 0) || subtotalPrimary > maxCovered) return null;
   const coveredPrimary = subtotalPrimary;

@@ -111,6 +111,87 @@
     market = marketFromCSettings(window.C_SETTINGS || window.SHOPLAZZA, stored);
   }
 
+  function productFromPayload(data) {
+    if (!data || typeof data !== 'object') return null;
+    return data.product || (data.variants ? data : null);
+  }
+
+  function parseProductJsonText(text) {
+    try {
+      return productFromPayload(JSON.parse(text));
+    } catch {
+      return null;
+    }
+  }
+
+  function productMatches(product, pid, handle) {
+    if (!product || !Array.isArray(product.variants) || !product.variants.length) return false;
+    if (pid && String(product.id) === String(pid)) return true;
+    if (handle && String(product.handle) === String(handle)) return true;
+    return false;
+  }
+
+  function extractProductJson(root, pid, handle) {
+    const nodes = (root || document).querySelectorAll(
+      'script#product-json, script[type="application/json"][id*="product"]',
+    );
+    for (const el of nodes) {
+      const product = parseProductJsonText(el.textContent || '', pid, handle);
+      if (productMatches(product, pid, handle)) return product;
+    }
+    return null;
+  }
+
+  function applyStorefrontProduct(product) {
+    if (!cfg || !productMatches(product, cfg.productId, cfg.handle)) return false;
+    const byId = new Map(
+      product.variants.map((v) => [String(v.id), money(v.price)]),
+    );
+    let hits = 0;
+    cfg.variants = (cfg.variants || []).map((v) => {
+      const price = byId.get(String(v.id));
+      if (price == null) return v;
+      hits += 1;
+      return { ...v, pricePrimary: v.pricePrimary ?? v.price, price };
+    });
+    if (hits < 1) return false;
+    cfg.storefrontPriced = true;
+    const sample = (cfg.variants || []).find((v) => v.pricePrimary > 0 && v.price > 0);
+    if (sample) {
+      cfg.maxCoveredMarket =
+        Math.round(cfg.maxCovered * (sample.price / sample.pricePrimary) * 100) / 100;
+    }
+    return true;
+  }
+
+  async function loadStorefrontProtectionPrices() {
+    if (applyStorefrontProduct(extractProductJson(document, cfg.productId, cfg.handle))) return;
+    const handle = cfg.handle;
+    if (!handle) return;
+    const urls = [
+      '/products/' + encodeURIComponent(handle) + '.json',
+      '/products/' + encodeURIComponent(handle),
+    ];
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { credentials: 'same-origin' });
+        if (!res.ok) continue;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('json')) {
+          const data = await res.json();
+          if (applyStorefrontProduct(productFromPayload(data))) return;
+          continue;
+        }
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const product = extractProductJson(doc, cfg.productId, cfg.handle);
+        if (applyStorefrontProduct(product)) return;
+      } catch {
+        /* try next */
+      }
+    }
+  }
+
   function formatStorefrontMoney(amount) {
     const n = money(amount);
     const fmt = window.SHOPLAZZA_APPS_CURRENCY_formatPrice || window.C_APPS_CURRENCY_formatPrice;
@@ -146,6 +227,23 @@
 
   function pickVariant({ subtotal, rate, maxCovered, variants, market }) {
     if (!(subtotal > 0) || !variants?.length) return null;
+    const storefront =
+      Boolean(cfg && cfg.storefrontPriced) ||
+      (variants || []).some(
+        (v) => v.pricePrimary != null && Number(v.price) !== Number(v.pricePrimary),
+      );
+    if (storefront) {
+      if (!(maxCovered > 0) || subtotal > maxCovered) return null;
+      const raw = Math.round(subtotal * rate * 100) / 100;
+      const cap = Math.round(maxCovered * rate * 100) / 100;
+      const eligible = variants
+        .map((v) => ({ ...v, price: money(v.price) }))
+        .filter((v) => v.price <= cap)
+        .sort((a, b) => a.price - b.price);
+      if (!eligible.length) return null;
+      const variant = eligible.find((v) => v.price >= raw) || eligible[eligible.length - 1];
+      return { variant, raw, cap, covered: subtotal };
+    }
     const subtotalPrimary = convertDisplayToPrimary(subtotal, market);
     if (!(maxCovered > 0) || subtotalPrimary > maxCovered) return null;
     const rawPrimary = Math.round(subtotalPrimary * rate * 100) / 100;
@@ -556,7 +654,7 @@
     const picked = pickVariant({
       subtotal: sub,
       rate: cfg.rate,
-      maxCovered: cfg.maxCovered,
+      maxCovered: cfg.maxCoveredMarket ?? cfg.maxCovered,
       variants: cfg.variants,
       market,
     });
@@ -971,7 +1069,7 @@
     const picked = pickVariant({
       subtotal: sub,
       rate: cfg.rate,
-      maxCovered: cfg.maxCovered,
+      maxCovered: cfg.maxCoveredMarket ?? cfg.maxCovered,
       variants: cfg.variants,
       market,
     });
@@ -1047,7 +1145,7 @@
       const picked = pickVariant({
         subtotal: sub,
         rate: cfg.rate,
-        maxCovered: cfg.maxCovered,
+        maxCovered: cfg.maxCoveredMarket ?? cfg.maxCovered,
         variants: cfg.variants,
         market,
       });
@@ -1185,6 +1283,7 @@
       if (!res.ok) throw new Error('config');
       cfg = await res.json();
       refreshMarket();
+      await loadStorefrontProtectionPrices();
     } catch {
       return;
     }

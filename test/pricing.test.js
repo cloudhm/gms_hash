@@ -71,3 +71,19 @@ test('$57.50 raw fee picks $1.15 tier not next', () => {
   assert.equal(r.variant.id, 'v2');
   assert.equal(r.variant.price, 1.15);
 });
+
+test('storefront USD market prices pick $2 not FX 1.54', () => {
+  const r = pickVariant({
+    subtotal: 50,
+    rate: 0.02,
+    maxCovered: 6680,
+    storefrontPriced: true,
+    variants: [
+      { id: 'e5f03a1a-2f39-45d4-baaf-21b7a5be4f9e', sku: 'S0001', price: 2, pricePrimary: 0.75 },
+      { id: 'c58ecabf-4873-42ea-8ffc-82557fcfa725', sku: 'S0002', price: 2, pricePrimary: 0.79 },
+    ],
+  });
+  assert.equal(r.raw, 1);
+  assert.equal(r.variant.price, 2);
+  assert.equal(r.variant.sku, 'S0001');
+});

@@ -149,7 +149,7 @@ Functions：仓库根目录 `functions/`（不要删）。
 1. Functions 用 `TOKEN` 按 `PROTECTION_HANDLE` 查商品，拉 variants。
 2. `GET /widget/config` 下发 `productId`、费率、价档（无密钥）。
 3. `widget.js` 等购物车行渲染后插入区块；结账时加一档保障变体再跳转。
-4. 非保障小计先折回主市场币种，再与 `maxCovered` 比较：超过则不提供保障；否则在主市场币种上按小计 × `rate` 向上取最近变体，展示时换算为当前市场币种（`C_SETTINGS.market.market_base_currency`）。
+4. 非保障小计按主市场金额与 `maxCovered` 比较（超过则不提供保障）；选档在主市场币种上进行。前端切换器改币不更新 `C_SETTINGS.market` 时，展示用 `localStorage.store_currency` / `formatPrice`。
 
 ---
 

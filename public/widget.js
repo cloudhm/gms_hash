@@ -12,41 +12,125 @@
       .toUpperCase();
   }
 
-  function marketFromCSettings(settings) {
-    const m = settings?.market;
-    if (!m || typeof m !== 'object') return null;
-    const primary = currencyCode(m.primary_market_currency);
-    const display = currencyCode(m.market_base_currency || m.market_currency);
-    const setting = m.market_price_setting || {};
-    const rate = money(setting.actual_rate ?? setting.rate);
-    const backRate = money(setting.back_rate);
-    const symbol = m.market_base_currency_symbol || m.market_currency_symbol || {};
+  function parseStoreCurrency(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try {
+      return JSON.parse(String(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  function symbolFromMarket(obj) {
+    if (!obj || typeof obj !== 'object') return { left: '', right: '' };
     return {
-      primaryCurrency: primary,
-      displayCurrency: display,
-      displaySymbol: String(symbol.left || symbol.val || ''),
-      displaySymbolRight: String(symbol.right || ''),
-      primaryToDisplay: rate > 0 ? rate : 0,
-      displayToPrimary: backRate > 0 ? backRate : rate > 0 ? 1 / rate : 0,
+      left: String(obj.left || obj.val || ''),
+      right: String(obj.right || ''),
     };
   }
 
-  function convertPrimaryToDisplay(amount, market) {
+  function marketFromCSettings(settings, storeCurrencyRaw) {
+    const s = settings && typeof settings === 'object' ? settings : {};
+    const m = s.market && typeof s.market === 'object' ? s.market : {};
+    const stored = parseStoreCurrency(storeCurrencyRaw);
+    const primary = currencyCode(m.primary_market_currency) || currencyCode(s.currency_code);
+    const marketCurrency = currencyCode(m.market_currency || m.market_base_currency);
+    const storedCode = currencyCode(stored?.code);
+    const pageCode = currencyCode(s.currency_code);
+    const display = storedCode || pageCode || marketCurrency || primary;
+    const setting = m.market_price_setting || {};
+    let primaryToDisplay = money(setting.actual_rate ?? setting.rate);
+    let displayToPrimary = money(setting.back_rate);
+    const storedFinance = money(stored?.finance);
+    if (storedCode && storedFinance > 0 && storedCode !== primary) {
+      primaryToDisplay = storedFinance;
+      displayToPrimary = 1 / storedFinance;
+    } else if (display === primary) {
+      primaryToDisplay = 1;
+      displayToPrimary = 1;
+    } else if (!(primaryToDisplay > 0) && displayToPrimary > 0) {
+      primaryToDisplay = 1 / displayToPrimary;
+    } else if (!(displayToPrimary > 0) && primaryToDisplay > 0) {
+      displayToPrimary = 1 / primaryToDisplay;
+    }
+    let displaySymbol = '';
+    let displaySymbolRight = '';
+    if (stored?.symbol) {
+      const pos = String(stored.position || 'left').toLowerCase();
+      if (pos === 'right') displaySymbolRight = String(stored.symbol);
+      else displaySymbol = String(stored.symbol);
+    } else if (s.currency_symbol) {
+      const pos = String(s.currency_symbol_pos || 'left').toLowerCase();
+      if (pos === 'right') displaySymbolRight = String(s.currency_symbol);
+      else displaySymbol = String(s.currency_symbol);
+    } else {
+      const fb = symbolFromMarket(m.market_currency_symbol || m.market_base_currency_symbol);
+      displaySymbol = fb.left;
+      displaySymbolRight = fb.right;
+    }
+    return {
+      primaryCurrency: primary,
+      displayCurrency: display,
+      marketCurrency,
+      displaySymbol,
+      displaySymbolRight,
+      primaryToDisplay: primaryToDisplay > 0 ? primaryToDisplay : 0,
+      displayToPrimary: displayToPrimary > 0 ? displayToPrimary : 0,
+      ratesApply: Boolean(primary && display && (display === primary || primaryToDisplay > 0)),
+      cartInPrimary: true,
+    };
+  }
+
+  function convertPrimaryToDisplay(amount, mkt) {
     const n = money(amount);
-    if (!market?.primaryCurrency || !market.displayCurrency) return n;
-    if (market.primaryCurrency === market.displayCurrency) return n;
-    const r = money(market.primaryToDisplay);
+    if (!mkt) return n;
+    if (!mkt.ratesApply || mkt.primaryCurrency === mkt.displayCurrency) return n;
+    const r = money(mkt.primaryToDisplay);
     if (!(r > 0)) return n;
     return Math.round(n * r * 100) / 100;
   }
 
-  function convertDisplayToPrimary(amount, market) {
+  function convertDisplayToPrimary(amount, mkt) {
     const n = money(amount);
-    if (!market?.primaryCurrency || !market.displayCurrency) return n;
-    if (market.primaryCurrency === market.displayCurrency) return n;
-    const r = money(market.displayToPrimary);
+    if (!mkt) return n;
+    if (!mkt.ratesApply || mkt.primaryCurrency === mkt.displayCurrency) return n;
+    if (mkt.cartInPrimary) return n;
+    const r = money(mkt.displayToPrimary);
     if (!(r > 0)) return n;
     return Math.round(n * r * 100) / 100;
+  }
+
+  function refreshMarket() {
+    let stored = null;
+    try {
+      stored = window.localStorage && window.localStorage.getItem('store_currency');
+    } catch {
+      stored = null;
+    }
+    market = marketFromCSettings(window.C_SETTINGS || window.SHOPLAZZA, stored);
+  }
+
+  function formatStorefrontMoney(amount) {
+    const n = money(amount);
+    const fmt = window.SHOPLAZZA_APPS_CURRENCY_formatPrice || window.C_APPS_CURRENCY_formatPrice;
+    if (typeof fmt === 'function') {
+      try {
+        const out = fmt(n);
+        if (out != null && String(out).trim()) return String(out);
+      } catch {
+        /* fall through */
+      }
+    }
+    const m = market;
+    const num = n.toFixed(2);
+    if (m?.displaySymbol || m?.displayCurrency) {
+      const left = m.displaySymbol || '';
+      const right = m.displaySymbolRight || '';
+      const c = m.displayCurrency || '';
+      return (left + num + right + (c ? ' ' + c : '')).trim();
+    }
+    return '$' + num + ' USD';
   }
 
   function eligibleSubtotal(lineItems, productId) {
@@ -96,15 +180,7 @@
   }
 
   function formatPrice(amount) {
-    const n = money(amount).toFixed(2);
-    const m = market;
-    if (m?.displaySymbol || m?.displayCurrency) {
-      const left = m.displaySymbol || '';
-      const right = m.displaySymbolRight || '';
-      const code = m.displayCurrency || '';
-      return (left + n + right + (code ? ' ' + code : '')).trim();
-    }
-    return '$' + n + ' USD';
+    return formatStorefrontMoney(amount);
   }
 
   function parseMoney(text) {
@@ -474,6 +550,7 @@
   }
 
   async function ensureProtection(cart, want) {
+    refreshMarket();
     const items = cart.line_items;
     const sub = eligibleSubtotal(items, cfg.productId);
     const picked = pickVariant({
@@ -708,10 +785,7 @@
   }
 
   function formatFeeShort(amount) {
-    const n = money(amount).toFixed(2);
-    const m = market;
-    if (m?.displaySymbol) return m.displaySymbol + n + (m.displaySymbolRight || '');
-    return '$' + n;
+    return formatStorefrontMoney(amount);
   }
 
   function ensureInfoModal() {
@@ -886,6 +960,7 @@
 
   async function render() {
     if (!mounted) return;
+    refreshMarket();
     let cart;
     try {
       cart = await fetchCart();
@@ -967,6 +1042,7 @@
       quantity: Number(i.quantity) || 1,
     }));
     if (withProtection) {
+      refreshMarket();
       const sub = eligibleSubtotal(cart.line_items, cfg.productId);
       const picked = pickVariant({
         subtotal: sub,
@@ -1108,12 +1184,25 @@
       const res = await fetch(base + '/widget/config');
       if (!res.ok) throw new Error('config');
       cfg = await res.json();
-      market = marketFromCSettings(window.C_SETTINGS || window.SHOPLAZZA);
+      refreshMarket();
     } catch {
       return;
     }
 
     const start = async () => {
+      window.addEventListener('storage', (e) => {
+        if (e.key && e.key !== 'store_currency') return;
+        refreshMarket();
+        render();
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target || !e.target.closest) return;
+        if (!e.target.closest('.shoplazza-currency, .app-currency-card, [class*="currency"]')) return;
+        setTimeout(() => {
+          refreshMarket();
+          render();
+        }, 300);
+      });
       document.addEventListener('dj.cartChange', onCartEvent);
       document.addEventListener('dj.addToCart', () => {
         onCartEvent();

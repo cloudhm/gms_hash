@@ -9,6 +9,9 @@ import {
 import { pickVariant } from '../src/pricing.js';
 
 const cSettings = {
+  currency_code: 'USD',
+  currency_symbol: '$',
+  currency_symbol_pos: 'left',
   market: {
     market_currency: 'USD',
     market_base_currency: 'USD',
@@ -58,6 +61,26 @@ test('converts GBP SKU to USD display', () => {
   assert.equal(vs[0].price, 1.47);
 });
 
+test('store_currency switcher wins over stale C_SETTINGS.market', () => {
+  const settings = {
+    currency_code: 'USD',
+    currency_symbol: '$',
+    market: {
+      primary_market_currency: 'USD',
+      market_currency: 'USD',
+      market_base_currency: 'USD',
+      market_price_setting: { actual_rate: 1, back_rate: 1 },
+    },
+  };
+  const stored = { code: 'GBP', symbol: '£', position: 'left', finance: 0.781035, format: 'amount' };
+  const m = marketFromCSettings(settings, stored);
+  assert.equal(m.displayCurrency, 'GBP');
+  assert.equal(m.displaySymbol, '£');
+  assert.equal(m.primaryToDisplay, 0.781035);
+  assert.equal(convertPrimaryToDisplay(12.34, m), 9.64);
+  assert.equal(convertDisplayToPrimary(50, m), 50);
+});
+
 test('USD cart subtotal is converted before matching GBP maxCovered', () => {
   const m = marketFromCSettings(cSettings);
   const overUsd = 2505 / 0.781035 + 1;
@@ -78,9 +101,9 @@ test('USD cart subtotal is converted before matching GBP maxCovered', () => {
     variants: tiers,
     market: m,
   });
-  assert.equal(r.coveredPrimary, 39.05);
-  assert.equal(r.rawPrimary, 0.78);
-  assert.equal(r.variant.id, 'v1');
-  assert.equal(r.variant.pricePrimary, 0.98);
-  assert.equal(r.variant.price, 1.25);
+  assert.equal(r.coveredPrimary, 50);
+  assert.equal(r.rawPrimary, 1);
+  assert.equal(r.variant.id, 'v2');
+  assert.equal(r.variant.pricePrimary, 1.15);
+  assert.equal(r.variant.price, 1.47);
 });

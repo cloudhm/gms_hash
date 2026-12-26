@@ -9,7 +9,7 @@
 1. 店匠按 Script Tag 加载 `{PUBLIC_BASE_URL}/widget.js`。
 2. 脚本启动时 **请求一次** `GET {PUBLIC_BASE_URL}/widget/config`（跨域，CORS 开放）。
 3. 返回 `productId`、`handle`、`rate`、`maxCovered`、`feeCap`、`variants`（价档列表）。
-4. Widget 根据当前购物车 **非保障商品小计** 判断：小计先按 `C_SETTINGS.market` 折回 **主市场币种**（`primary_market_currency`，保障商品建档币种）再与 `maxCovered` 比较；超过则不展示、不加车。选档在主市场币种上进行，展示金额再按 `market_base_currency` 换算。
+4. Widget 根据当前购物车 **非保障商品小计** 判断：小计按 **主市场金额**（与 OpenAPI 价档、`maxCovered` 同币种）选档。前端币种切换器（如 kioralia，页面不 reload）**不会改** `C_SETTINGS.market`，以 `localStorage.store_currency` 为准：`code` / `symbol` 用于展示，`finance` 把主市场保障费换成买家看到的币种。超过 `maxCovered` 则不展示、不加车。
 
 费率与封顶 **不** 写在店面脚本里，由服务端在 `/widget/config` 中下发（见 [定价来源](#定价来源)）。
 
@@ -79,8 +79,8 @@
 
 ## 与购物车的数据关系
 
-- 计费用 **排除保障商品行** 后的小计（店面当前市场币种）。
-- 保障 SKU 价格来自 OpenAPI（**主市场** `primary_market_currency`）。当前市场与主市场不同时，用 `market_price_setting.actual_rate` / `back_rate` 换算后再选档；UI 按 `market_base_currency` 展示。
+- 计费用 **排除保障商品行** 后的小计（与 OpenAPI 同币种的主市场金额）。
+- 保障 SKU 价格来自 OpenAPI（**主市场**）。购物车 `/api/cart` 行金额一般仍是主市场数字。展示优先用 `SHOPLAZZA_APPS_CURRENCY_formatPrice` 或 `store_currency`（`finance` × 主市场价）；不要用过期的 `C_SETTINGS.market` 去折购物车小计。
 - 多商品时按 eligible 小计选 **一档** 保障变体，`quantity: 1`。
 - 勾选结账与弹窗 CTA 走同一套 `startCheckoutSession` 逻辑（与「仅 checkout body 带保障」约定一致）。
 
